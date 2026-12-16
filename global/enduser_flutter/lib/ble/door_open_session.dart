@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:bluetooth_low_energy/bluetooth_low_energy.dart';
@@ -35,20 +36,16 @@ class DoorOpenResult {
 }
 
 /// One-shot BLE session against a doorinterface: resolve Bluetooth
-/// state (WAIT for it — the manager resolves its state asynchronously,
-/// see diag report) → connect → MTU → discover → subscribe → write the
-/// verify request (code is computed by the caller with a fresh
-/// timestamp) → await the notify response → disconnect.
+/// state → discover the stable advertised name derived from the QR MAC →
+/// connect → discover GATT → subscribe → write the verify request →
+/// await the notify response → disconnect.
 ///
 /// EVERY await carries a timeout so a hanging GATT operation can never
 /// freeze the UI and the guaranteed cleanup (disconnect) always runs —
 /// no connection leaks that poison later attempts.
-///
-/// Uses `bluetooth_low_energy` (Apache-2.0). Android-first: the device
-/// is addressed by its BLE MAC from the QR code.
 class DoorOpenSession {
   Future<DoorOpenResult> run({
-    required final String remoteId,
+    required final String deviceMac,
     required final String requestJson,
   }) async {
     final manager = CentralManager();
@@ -64,15 +61,12 @@ class DoorOpenSession {
         );
       }
 
-      peripheral = await manager.getPeripheral(remoteId);
+      peripheral = await _discoverPeripheral(manager, deviceMac);
       await manager.connect(peripheral).timeout(BleConstants.connectTimeout);
 
-      // Android defaults to MTU 23 (20 payload bytes) — without an
-      // explicit request both the request JSON and the ESP's response
-      // get truncated. The ESP caps negotiation at its setMTU(128).
-      try {
+      if (Platform.isAndroid) {
         await manager.requestMTU(peripheral, mtu: 185).timeout(_mtuTimeout);
-      } on UnsupportedError catch (_) {}
+      }
 
       final services = await manager
           .discoverGATT(peripheral)
@@ -102,7 +96,8 @@ class DoorOpenSession {
 
       final completer = Completer<String>();
       notifySub = manager.characteristicNotified.listen((args) {
-        if (_sameUuid(args.characteristic.uuid, BleConstants.responseChar) &&
+        if (args.peripheral == peripheral &&
+            _sameUuid(args.characteristic.uuid, BleConstants.responseChar) &&
             !completer.isCompleted) {
           completer.complete(utf8.decode(args.value, allowMalformed: true));
         }
@@ -111,11 +106,28 @@ class DoorOpenSession {
           .setCharacteristicNotifyState(peripheral, responseChar, state: true)
           .timeout(_opTimeout);
 
+      final requestBytes = Uint8List.fromList(utf8.encode(requestJson));
+      final maximumWriteLength = await manager
+          .getMaximumWriteLength(
+            peripheral,
+            type: GATTCharacteristicWriteType.withResponse,
+          )
+          .timeout(_opTimeout);
+      if (requestBytes.length > maximumWriteLength) {
+        return DoorOpenResult(
+          finalPhase: DoorOpenPhase.error,
+          success: false,
+          errorMessage:
+              'Die Türanfrage ist zu groß für eine BLE-Übertragung '
+              '(${requestBytes.length}/$maximumWriteLength Bytes).',
+        );
+      }
+
       await manager
           .writeCharacteristic(
             peripheral,
             requestChar,
-            value: Uint8List.fromList(utf8.encode(requestJson)),
+            value: requestBytes,
             type: GATTCharacteristicWriteType.withResponse,
           )
           .timeout(_opTimeout);
@@ -136,8 +148,8 @@ class DoorOpenSession {
         finalPhase: DoorOpenPhase.error,
         success: false,
         errorMessage:
-            'Verbindung zum Gerät ist nicht stabil — bitte erneut '
-            'scannen.',
+            'Türgerät nicht gefunden oder Verbindung nicht stabil — '
+            'bitte erneut scannen.',
       );
     } on FormatException catch (e) {
       return DoorOpenResult(
@@ -163,11 +175,43 @@ class DoorOpenSession {
     }
   }
 
+  Future<Peripheral> _discoverPeripheral(
+    final CentralManager manager,
+    final String deviceMac,
+  ) async {
+    final expectedName = BleConstants.advertisingNameForMac(deviceMac);
+    final completer = Completer<Peripheral>();
+    final subscription = manager.discovered.listen((args) {
+      if (args.advertisement.name == expectedName && !completer.isCompleted) {
+        completer.complete(args.peripheral);
+      }
+    });
+    try {
+      await manager
+          .startDiscovery(serviceUUIDs: [BleConstants.service])
+          .timeout(_opTimeout);
+      return await completer.future.timeout(_discoveryTimeout);
+    } finally {
+      try {
+        await manager.stopDiscovery().timeout(_opTimeout);
+      } catch (_) {}
+      await subscription.cancel();
+    }
+  }
+
   Future<String?> _awaitBluetoothReady(final CentralManager manager) async {
     const resolveTimeout = Duration(seconds: 5);
-    if (manager.state == BluetoothLowEnergyState.poweredOn) return null;
-
     for (var attempt = 0; attempt < 3; attempt++) {
+      if (manager.state == BluetoothLowEnergyState.poweredOn) return null;
+      if (manager.state == BluetoothLowEnergyState.unauthorized) {
+        if (!Platform.isAndroid) {
+          return 'Bluetooth-Zugriff wurde nicht erlaubt — bitte in den '
+              'Systemeinstellungen aktivieren.';
+        }
+        await manager.authorize();
+        continue;
+      }
+
       final completer = Completer<BluetoothLowEnergyState>();
       final sub = manager.stateChanged.listen(
         (args) {
@@ -187,8 +231,10 @@ class DoorOpenSession {
 
       if (state == BluetoothLowEnergyState.poweredOn) return null;
       if (state == BluetoothLowEnergyState.unauthorized) {
-        // Pops the Android permission dialog; the next loop iteration
-        // waits for the resulting state change.
+        if (!Platform.isAndroid) {
+          return 'Bluetooth-Zugriff wurde nicht erlaubt — bitte in den '
+              'Systemeinstellungen aktivieren.';
+        }
         await manager.authorize();
         continue;
       }

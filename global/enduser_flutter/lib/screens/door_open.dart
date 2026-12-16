@@ -131,17 +131,16 @@ class _DoorOpenScreenState extends State<DoorOpenScreen> {
     final code = door_code.computeDoorCode(
       secretHex: secret,
       timestampMs: timestampMs,
-      deviceMac: widget.parsed.remoteId,
+      deviceMac: widget.parsed.deviceMac,
     );
     final requestJson = jsonEncode({
       'action': 'open',
       'userId': userKey,
       'code': code,
       'timestampMs': timestampMs,
-      'deviceId': BleConstants.deviceId,
     });
     return _session.run(
-      remoteId: widget.parsed.remoteId,
+      deviceMac: widget.parsed.deviceMac,
       requestJson: requestJson,
     );
   }

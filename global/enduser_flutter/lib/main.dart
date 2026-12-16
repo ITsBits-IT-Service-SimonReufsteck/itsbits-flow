@@ -103,7 +103,7 @@ class _MyAppState extends State<MyApp> {
             return DoorOpenScreen(parsed: parsed);
           }
           return const DoorOpenScreen(
-            parsed: ParsedQr(remoteId: '00:00:00:00:00:00'),
+            parsed: ParsedQr(deviceMac: '00:00:00:00:00:00'),
           );
         },
       ),

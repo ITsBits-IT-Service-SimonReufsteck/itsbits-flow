@@ -28,17 +28,24 @@ Smartphone-App                ESP32 (Peripheral)              Lokale Instanz
 | **Char. Response**   | `5f6d4f5a-0003-0001-8000-00805f9b34fb` | `NOTIFY` — ESP → Smartphone (Client muss subscriben) |
 
 - **Encoding:** UTF-8 JSON, kein Längenpräfix, kein Chunking (max. MTU 128).
-- **MTU:** die App verhandelt nach dem Connect explizit (`requestMTU 185`,
+- **MTU:** Android verhandelt nach dem Connect explizit (`requestMTU 185`,
   Android defaultet sonst auf 23 = 20 Nutzbytes — Requests UND Responses
   würden abgeschnitten); die Verhandlung kappt der ESP bei seinem lokalen
-  `NimBLEDevice::setMTU(128)` → ~125 Nutzbytes je Richtung.
+  `NimBLEDevice::setMTU(128)` → ~125 Nutzbytes je Richtung. iOS übernimmt
+  die MTU-Aushandlung selbst. Die App prüft auf beiden Plattformen vor dem
+  Schreiben die maximale Write-Länge; jeder Request bleibt ein einzelnes,
+  vollständiges JSON-Dokument.
 - **Keine Verschlüsselung / Pairing** im Prototyp — die Characteristic-Flags
   setzen nur `WRITE*` / `NOTIFY`, keine `*_ENC` / `*_AUTHEN`. Hardening
   (Verschlüsselung, Device-Auth, TLS) ist ein bekanntes Backlog-Item.
 - **Service im Advertising:** Die Service-UUID wird ins Advertising gepackt,
   die App kann also schon beim Scan prüfen, ohne verbinden zu müssen.
-- **Advertising-Name:** = konfigurierter Hostname des ESP (z.B.
-  `doorinterface-a1b2`). Default: `doorinterface-XXXX` (letzte 2 MAC-Bytes).
+- **Advertising-Name:** `itsbits-di-<MAC ohne Doppelpunkte, lowercase>`,
+  z.B. `itsbits-di-a4cf129d71e2`. Die Firmware setzt ihn separat über
+  `NimBLEAdvertising::setName`; er ist damit eindeutig, stabil und
+  unabhängig vom konfigurierbaren Hostname. Android und iOS berechnen den
+  erwarteten Namen aus der QR-MAC und verbinden sich nach einem
+  Service-gefilterten Scan mit genau diesem Peripheral.
 
 ## Request-Format (Smartphone → ESP, Write auf Request-Characteristic)
 

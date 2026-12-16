@@ -15,7 +15,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # In iOS, build-name is used as CFBundleShortVersionString while build-number used as CFBundleVersion.
 # Read more about iOS versioning at
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
-version: 1.0.0+1
+version: 0.1.0+1
 
 environment:
   sdk: '^3.12.2'
@@ -41,6 +41,7 @@ dependencies:
   bluetooth_low_energy: ^6.2.1
   flutter_secure_storage: ^11.2.0
   serverpod_client: 4.0.3
+  flutter_launcher_icons: ^0.14.4
 
 dev_dependencies:
   # Used for agents to drive the app through the Dart MCP

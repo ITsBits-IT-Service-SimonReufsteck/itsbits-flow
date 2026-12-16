@@ -4,6 +4,10 @@
 <dict>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Bluetooth wird benötigt, um eine Verbindung zum Türöffner herzustellen.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Die Kamera wird zum Scannen des QR-Codes am Türöffner benötigt.</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>

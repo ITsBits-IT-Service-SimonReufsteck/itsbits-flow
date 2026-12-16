@@ -83,13 +83,20 @@ void BleServer::begin(const String& deviceName, NukiManager* nuki, BackendClient
         CHAR_RESPONSE_UUID, NIMBLE_PROPERTY::NOTIFY);
     service->start();
 
+    String discoveryName = getAddress();
+    discoveryName.replace(":", "");
+    discoveryName.toLowerCase();
+    discoveryName = "itsbits-di-" + discoveryName;
+
     NimBLEAdvertising* adv = NimBLEDevice::getAdvertising();
     adv->addServiceUUID(SERVICE_UUID);
     adv->setScanResponse(true);
+    adv->setName(discoveryName.c_str());
     adv->setMinInterval(0x20);
     adv->setMaxInterval(0x40);
     adv->start();
-    Serial.printf("[BLE] advertising name='%s'\n", deviceName.c_str());
+    Serial.printf("[BLE] advertising name='%s'\n", discoveryName.c_str());
+    Serial.printf("[BLE] hostname='%s'\n", deviceName.c_str());
     Serial.printf("[BLE] mac=%s\n", getAddress().c_str());
 }
 

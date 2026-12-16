@@ -112,7 +112,10 @@ flash** — Wi-Fi/NUKI credentials/hostname must be reconfigured.
   hostname. BleServer deliberately uses **no own member pointers** to
   service/characteristics but fetches them via
   `NimBLEDevice::getServer()` / `getServiceByUUID()` — that prevents
-  stale pointer issues.
+  stale pointer issues. The advertising name is separately overridden to
+  `itsbits-di-<BLE MAC without colons, lowercase>`; both mobile platforms
+  derive that name from the QR MAC for discovery, so hostname changes do
+  not affect door discovery.
 - **BleServer = peripheral, NukiManager = central** on the same NimBLE
   stack. NimBLE allows max. 3 connections and all roles by default.
   BleServer holds exactly one smartphone connection, NukiManager one
