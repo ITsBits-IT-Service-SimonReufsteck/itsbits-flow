@@ -23,14 +23,10 @@ workflows:
       - name: Install pods
         script: |
           find . -name "Podfile" -execdir pod install \;
-      - name: Build versioning
-        script: |
-          cd ./ios
-          agvtool new-version -all $(($BUILD_NUMBER))
-          agvtool new-marketing-version 1.0.$(($BUILD_NUMBER))
       - name: Flutter build ipa
         script: |
           flutter build ipa --release \
+            --build-number=$BUILD_NUMBER \
             --export-options-plist=/Users/builder/export_options.plist
     artifacts:
       - global/enduser_flutter/build/ios/ipa/*.ipa
