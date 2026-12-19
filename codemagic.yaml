@@ -1,0 +1,6 @@
+workflows:
+  enduser-ios:
+    name: Enduser iOS Workflow
+    instance_type: mac_mini_m2
+    max_build_duration: 120
+    working_directory: global/enduser_flutter
