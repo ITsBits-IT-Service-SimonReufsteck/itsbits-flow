@@ -1,6 +1,47 @@
 workflows:
   enduser-ios:
     name: Enduser iOS Workflow
+    working_directory: global/enduser_flutter
     instance_type: mac_mini_m2
     max_build_duration: 120
-    working_directory: global/enduser_flutter
+    integrations:
+      app_store_connect: Codemagic # <-- Name aus Codemagic (Team/User Integrations) eintragen
+    environment:
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: de.itsbits.flow # <-- Deine exakte Apple Bundle ID eintragen
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+    scripts:
+      - name: Set up code signing settings on Xcode project
+        script: |
+          xcode-project use-profiles --custom-export-options='{"testFlightInternalTestingOnly": true}'
+      - name: Get Flutter packages
+        script: |
+          flutter pub get
+      - name: Install pods
+        script: |
+          find . -name "Podfile" -execdir pod install \;
+      - name: Build versioning
+        script: |
+          cd ./ios
+          agvtool new-version -all $(($BUILD_NUMBER))
+          agvtool new-marketing-version 1.0.$(($BUILD_NUMBER))
+      - name: Flutter build ipa
+        script: |
+          flutter build ipa --release \
+            --export-options-plist=/Users/builder/export_options.plist
+    artifacts:
+      - global/enduser_flutter/build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      email:
+        recipients:
+          - simon.reufsteck@itsbits.de # <-- Deine E-Mail-Adresse eintragen
+        notify:
+          success: true
+          failure: true
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
